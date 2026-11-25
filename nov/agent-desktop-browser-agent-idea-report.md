@@ -11,7 +11,7 @@
   - [DeepSeek Engram 아이디어 보고서](../sep/deepseek-engram-browser-agent-idea-report.md): 접근성 트리 정규화와 화면 해시 키 아이디어와 연결된다.
 - 후속 문서: [agent-browser와 agent-desktop: 같은 계약 철학, 다른 오류 모델링](agent-browser-desktop-error-model-report.md). 두 도구의 오류 모델 차이와 우리 서비스의 공통 계약 제안은 그 문서에서 다룬다. 이 문서의 4.2장과 5장을 확장한 것이다.
 - 조사 방식: GitHub 저장소(README, 이슈 목록), 공식 문서 사이트(`agent-browser.dev/desktop`, 13개 페이지), 출시 기사와 해설 글을 읽었다. **설치나 실행 실험은 하지 않았다.**
-- 문서 상태: 3~6장은 문서에서 확인한 사실이다. 7~9장은 우리 시스템에 대한 판단과 가설이며 신뢰도를 함께 표기한다. 우리 서비스의 실제 코드는 이번에 열어보지 않았고(이 repo에는 프로덕션 서비스 코드가 없다), 8월 문서가 기술한 계약 구조를 기준으로 갭을 추정했다. 서비스 배포 형태는 대화로 확인했다: **사용자 PC의 Chrome에 extension을 설치하고, 서버의 에이전트가 이를 원격으로 조종하는 형태(형태 A)**다. 이 전제가 서버향 데스크톱 제어 적용 범위를 크게 좁히므로 7.5장에서 따로 다뤘다. 7.5장의 Chrome 관련 사실은 웹 검색 요약에서 가져온 것이라 도입 전에 현재 릴리스 노트로 재확인해야 한다.
+- 문서 상태: 3~6장은 문서에서 확인한 사실이다. 7~9장은 우리 시스템에 대한 판단과 가설이며 신뢰도를 함께 표기한다. 우리 서비스의 실제 코드는 이번에 열어보지 않았고(이 repo에는 프로덕션 서비스 코드가 없다), 8월 문서가 기술한 계약 구조를 기준으로 갭을 추정했다. 서비스 배포 형태는 대화로 확인했다: **사용자 PC의 Chrome에 extension을 설치하고, 서버의 에이전트가 이를 원격으로 조종하는 형태(형태 A)**다. 이 전제가 서버향 데스크톱 제어 적용 범위를 크게 좁히므로 7.5장에서 따로 다뤘다. 7.5장의 Chrome 관련 사실은 웹 검색 요약에서 가져온 것이다. `--load-extension` 제거(Chrome 137, 브랜드 빌드 한정)는 Chromium extensions 메일링리스트 PSA(2025-04)로 확인했지만, 현재 상태는 도입 전에 릴리스 노트로 재확인해야 한다. `chrome.debugger`로 파일 선택 인터셉트가 되는지는 여전히 미확인이다. 문서 끝에 검증 기록(코드 대조 결과)을 별도로 두었다.
 
 ## 2. 한 줄 결론
 
@@ -114,7 +114,7 @@ snapshot                      → 다시 읽어서 효과 확인
 
 ### 4.6 스냅샷 예산과 부분 결과
 
-- `--interactive-only`, `--compact`, `--max-depth`(기본 10, 최대 50)로 줄인다.
+- `--interactive-only`, `--compact`, `--max-depth`(기본 10은 코드로 확인, 최대 50은 문서 기준)로 줄인다.
 - `--skeleton`으로 먼저 큰 구조만 보고, `--root @...:eN`으로 한 영역만 drill-down한다.
 - `find`(`--first/--nth/--count/--limit`), `get`, `is`는 필요한 것 하나만 읽는다.
 - 예산을 다 쓰면 실패하지 않고 `ok: true` + `complete: false` + `truncated: true`로 돌려준다. 잘린 노드에는 `subtree_truncated: true`가 붙는다.
@@ -161,7 +161,7 @@ snapshot                      → 다시 읽어서 효과 확인
 - **웹은 대상이 아니다.** 저장소가 브라우저 자동화를 범위 밖으로 둔다. 웹은 형제 프로젝트 agent-browser가 맡는다.
 - **성능을 입증한 벤치마크가 없다.** 토큰 효율과 정확도 우위는 설계 논리와 소개 글에 의존한다. 독립 벤치마크는 찾지 못했다.
 - **플랫폼 성숙도가 고르지 않다.** 열린 이슈 98건 중 보이는 상위 15건에서 Windows 버그가 많다(#677 모든 snapshot 실패, #700 `lease_directory_untrusted`, #721 Electron snapshot 타임아웃). macOS는 윈도우 판별 불일치(#735), launch 인자 무시(#709), Electron 메뉴바 무반응(#674) 등이 있다.
-- **일부 문서가 불일치한다.** 오류 코드 수가 "16개"로 적혀 있지만 표에는 17개가 있다(이슈 #649에도 같은 주제가 올라와 있다). 락/데몬 설계는 읽은 페이지에 없다.
+- **일부 문서가 불일치한다.** 오류 코드 수가 "16개"로 적혀 있지만 표에는 17개가 있다(소스의 `ErrorCode` enum도 17개로 확인했다)(이슈 #649에도 같은 주제가 올라와 있다). 락/데몬 설계는 읽은 페이지에 없다.
 - **속도가 빠르다.** 기사들은 계약 버전 1.0/1.1을 말하는데 현재 응답 버전은 2.6이다. 기사의 숫자는 시점이 섞여 있어 저장소를 직접 확인하는 편이 안전하다.
 - 기사의 스타 수(2.2k, 6.9k, 13k)와 출시일(10/27~31)이 제각각이라 2차 자료의 수치는 신뢰하지 않았다.
 
@@ -174,7 +174,7 @@ snapshot                      → 다시 읽어서 효과 확인
 | # | 기능 | 우리 쪽 갭 | 기대 효과 | 구현 비용 | 우선순위 | 신뢰도 |
 |---|---|---|---|---|---|---|
 | 1 | **오류 처분 `disposition {delivery, retry}`** | 8월 문서가 지적한 timeout 후 부수효과 불명확 문제, 자연어 오류 오해 | 중복 제출, 이중 토글 방지. 재시도 정책을 에이전트가 아니라 계약이 소유 | 낮음 (스키마와 분류 표) | **높음** | 높음 |
-| 2 | **오류 `code` + `details.kind` 세분화와 `candidates` 동봉** | `ambiguous`, `stale_ref` 구분이 거칠 수 있음 | 에이전트가 후보 중에서 고르는 복구가 가능. agent-desktop은 윈도우 선택 모호성에서 후보를 최대 10개 싣는 것을 문서에서 확인했다(요소 모호성의 후보 동봉은 미확인) | 낮음~중간 | **높음** | 높음 |
+| 2 | **오류 `code` + `details.kind` 세분화와 `candidates` 동봉** | `ambiguous`, `stale_ref` 구분이 거칠 수 있음 | 에이전트가 후보 중에서 고르는 복구가 가능. agent-desktop은 로케이터가 여러 요소와 일치할 때 `AMBIGUOUS_TARGET`에 후보를 최대 10개(`ref_id`, `role`, `name`, `document_order`)와 `candidate_count`를 싣는다(소스 `cardinality.rs`에서 확인). 윈도우와 앱 조회에도 후보 10개 제한이 있다. 저장된 ref의 신원이 모호한 경우(`saved_ref_ambiguous`)의 후보 동봉은 미확인 | 낮음~중간 | **높음** | 높음 |
 | 3 | **읽기 전용 사후 관찰 원칙** | 8월 postcondition은 있으나 "재실행 금지" 원칙이 계약에 없을 수 있음 | 검증 단계가 부수효과를 만들지 않음 | 낮음 (원칙+필드) | **높음** | 중간 |
 | 4 | **세션 네임스페이스와 봉인(seal)** | 서버향이면 다중 사용자·다중 태스크가 기본. ref와 스냅샷이 섞이면 위험 | 크로스 세션 ref 오용 차단, 종료된 세션 재사용 차단 | 중간 | **높음** | 중간 |
 | 5 | **스냅샷 예산 + 부분 결과 (`complete:false`)** | 큰 페이지에서 snapshot 실패 또는 과대 토큰 | 실패 대신 "여기까지 읽었다"로 계속 진행 가능 | 중간 | 중간 | 중간 |
@@ -367,7 +367,7 @@ snapshot                      → 다시 읽어서 효과 확인
 
 | 리스크 | 대응 |
 |---|---|
-| `disposition` 분류가 틀리면 안전하지 않은 재시도를 `safe`로 표기 | 보수적 기본값(`unknown`)에서 시작하고, `not_delivered`는 "입력이 닿지 않았다"가 확실한 경우만 부여 |
+| `disposition` 분류가 틀리면 안전하지 않은 재시도를 `safe`로 표기 | 보수적 기본값(`unknown`)에서 시작하고(agent-desktop 소스도 `DeliveryDisposition`과 `RetryDisposition`의 기본값이 `Unknown`이다), `not_delivered`는 "입력이 닿지 않았다"가 확실한 경우만 부여 |
 | 계약 필드 증가가 프롬프트 토큰을 늘림 | 빈 필드 생략 규칙, 오류 응답에만 `disposition` 포함 |
 | 에이전트가 `message`를 계속 해석 | 지침에 "code와 disposition으로만 분기" 명시, 평가에서 위반 비율 측정 |
 | trace에 개인 정보가 포함 | agent-desktop도 `--screenshots`는 비식별화가 없다고 경고한다. 우리는 마스킹 정책을 먼저 정의하고 기본값을 off로 둔다 |
@@ -393,6 +393,36 @@ agent-desktop은 **계약 설계의 참고 사례**이면서 동시에 **브라�
 5. 1~4의 효과가 확인되면 skeleton/drill-down 스냅샷과 trace HTML export를 추가한다. 이 둘은 비용이 크고 효과가 간접적이라 뒤로 둔다.
 6. 8.3-1의 0단계로 **CDP 우회 가능 구간 목록**을 만든다. `chrome.debugger`로 `Page.setInterceptFileChooserDialog`를 쓸 수 있는지, 권한 프롬프트·인쇄 창·인증서 선택 창을 우회할 수 있는지부터 확인한다. 우리는 형태 A이므로 서버향 데스크톱 PoC는 **보류**한다. 클라우드 브라우저 형태를 도입할 때 재평가한다. 계약 작업(1~4)과는 독립이라 동시에 진행할 수 있다.
 7. 이 보고서는 읽기 기반이라 실제 설치와 동작 체험이 빠져 있다. PoC에서 이를 함께 채운다.
+
+## 검증 기록 (2026-11-25, 소스 코드 대조)
+
+`vercel-labs/agent-desktop`(커밋 `ce2ddf0`, 2026-11-23)을 로컬에 클론해 보고서의 주장을 대조했다. 실행은 하지 않았고 소스만 읽었다.
+
+| 주장 | 결과 | 근거 |
+|---|---|---|
+| 오류 코드 17개 | 일치 | `crates/core/src/response/error_code.rs` |
+| `delivery` 5값, `retry` 3값 | 일치. 기본값은 둘 다 `Unknown` | `delivery_disposition.rs`, `retry_disposition.rs` |
+| 봉투 버전 2.6 | 일치 | `output.rs`의 `ENVELOPE_VERSION` |
+| `recovery` 전략 3종과 `retry_after_ms` 250 | 일치. 250은 `APP_UNRESPONSIVE`/`TIMEOUT`에만 붙고, `recovery`는 `retry`가 `safe`일 때만 생성된다 | `output.rs` |
+| `recovery`에 `retryable`, `requires_fresh_snapshot` 포함 | 일치 | `recovery_hint.rs` |
+| ref 형식 `@<snapshot_id>:eN`, 맨 `@eN` 거부 | 일치 | `refs/ref_token.rs` |
+| ref 맵 1 MiB, 스냅샷 128개 보관 후 96개로 정리 | 일치 | `refs/mod.rs`, `refs/refs_store.rs` |
+| batch 64개, 입력 1 MiB, 출력 4 MiB, 기본 60초 | 일치 | `src/batch/*`, `cli_args/batch.rs` |
+| trace 세션당 32 MiB, 10만 이벤트, 디렉터리 4,096개 | 일치 | `trace/trace_write_budget.rs` |
+| 세션 id `run-<ms>-<pid>-<n>` | 일치 | `session/mod.rs` |
+| 상호작용 락 위치 `/tmp`(Unix) | 일치 | `session/interaction_lease.rs` |
+| `details.kind` 값(`saved_ref_absent`, `saved_ref_ambiguous`, `identity_not_unique`, `retained_object_stale`, `resolution_identity_unknown`, `session_ended`, `locator_incomplete`, `cdp_*`) | 모두 소스에 존재 | `crates`, `src` 전체 |
+| `post_action_observation` outcome 7종 | 모두 소스에 존재 | 같음 |
+| 명령 61개, 그중 `key-down/up`, `mouse-down/up` 거부 | 명령 이름 61개는 일치. 4개가 `CommandMetadata`에서 별도 표시됨 | `src/cli/mod.rs` |
+| 후보 최대 10개 | 로케이터 모호성, 윈도우, 앱 조회에서 일치 | `cardinality.rs`, `window_lookup.rs`, `app_lookup.rs` |
+| Rust 툴체인 1.89.0 | 일치 | `rust-toolchain.toml` |
+| `--skeleton` 깊이 3 제한 | 일치 | `commands/snapshot.rs` |
+
+**수정한 항목**: 후보 동봉 범위(로케이터 모호성 포함으로 확장), `--max-depth` 최대 50의 출처(코드에서는 로케이터 순회의 `MAX_RAW_DEPTH` 50만 확인, 스냅샷 최대값은 문서 기준으로 표기).
+
+**문서 기준으로만 확인된 항목(코드 미확인)**: 플랫폼 최소 버전, macOS VM 2개 제한과 `sandbox exec` 300초, Linux 세션 요건(Xvfb, openbox, AT-SPI), Docker 가이드 내용, batch 타임아웃 최대 86,400,000ms, 스타/포크/이슈 수.
+
+**웹 자료로 확인한 항목**: Chrome 137 `--load-extension` 제거는 PSA 스레드로 확인(브랜드 Chrome 한정, Chromium과 Chrome for Testing은 유지). 같은 스레드가 자동화 대안으로 WebDriver BiDi를 언급한다.
 
 ## 참고 자료
 

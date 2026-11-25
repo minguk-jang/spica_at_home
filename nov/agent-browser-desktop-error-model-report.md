@@ -12,10 +12,11 @@
   - [브라우저 Grounding 및 Tool 실행 계약 재검토](../august/browser-grounding-tool-contract-review.md): 우리 계약의 기준 문서.
 - 조사 방식: 두 저장소의 README, 공식 문서 사이트(`agent-browser.dev`)의 명령·스냅샷·보안·세션·디버깅·변경 이력 페이지를 읽었다. **실행 실험은 하지 않았다.**
 - 문서 상태: 3~5장은 문서에서 확인한 사실이다. 6장은 차이의 원인에 대한 해석(추정)이다. 7~9장은 우리 서비스에 대한 제안이며 가설이다.
-- 확인하지 못한 것(중요):
-  - agent-browser는 실패 응답 JSON의 키 이름(`success: false`, `error`, `code`)을 문서 어디에도 그대로 보여주지 않는다. 실패 응답이 `code` 필드를 갖는다는 것은 **문서의 서술에서 추정**한 것이다.
+- 소스 코드 대조(2026-11-25): 두 저장소를 로컬에 클론해 주요 주장을 소스와 대조했다(agent-browser `f0a9835`, agent-desktop `ce2ddf0`). 결과는 문서 끝의 검증 기록에 있다. 실행은 하지 않았다.
+- 코드로 확인된 agent-browser의 응답 형태: Rust CLI의 `Response` 구조체가 `success`(bool), `data`, `error`(**문자열**), `code`(선택), `warning`(선택), `recorded`(선택)를 가진다(`cli/src/connection.rs`). 즉 실패 응답은 `success:false` + `error` 문자열이 기본이고, **`code`는 일부 실패에만 붙는다**(소스 주석: "Machine-readable error code for select failures ..."). 이 때문에 아래 비교에서 agent-browser의 오류는 "대부분 코드 없는 문자열 + 일부 코드"로 읽어야 한다.
+- 여전히 확인하지 못한 것:
   - agent-browser의 `/errors`, `/json-output` 페이지는 존재하지 않거나 찾지 못했다(`errors.md`는 404).
-  - 정책 거부 시 오류 코드/문구는 문서에 없다.
+  - 위 `Response`가 CLI 쪽 역직렬화 구조체라서 데몬이 실제로 내보내는 모든 변형을 다 확인한 것은 아니다.
   - 두 도구가 공통 코드를 공유한다는 증거는 찾지 못했다.
 
 ## 2. 한 줄 결론
@@ -79,18 +80,18 @@ agent-desktop의 `launch --cdp`가 연결 고리다. 앱을 새로 띄우면서 
 
 | 차원 | agent-browser | agent-desktop |
 |---|---|---|
-| 응답 봉투 | 일반 봉투 규약이 문서에 없다. `--json`에서 확인되는 형태는 스냅샷의 `{"success":true,"data":{...}}`뿐이다. 기본 출력은 텍스트다 | 항상 `{"version","ok","command","data"\|"error"}` 한 줄. 계약 버전(2.6)과 변경 이력이 공개된다 |
-| 오류 코드 설계 | **명령/입력 결과 중심**의 코드: `not_editable`, `read_only`, `disabled`, `malformed_value`, `not_checkable`, `option_not_found`, `ambiguous`(select), `not_multiple`, `outcome_unknown`, `page_wedged`, `tab_gone`, `tab_locked` 등 | **원인 범주 중심**의 코드 17개: `PERM_DENIED`, `ELEMENT_NOT_FOUND`, `APP_NOT_FOUND`, `ACTION_FAILED`, `ACTION_NOT_SUPPORTED`, `STALE_REF`, `AMBIGUOUS_TARGET`, `WINDOW_NOT_FOUND`, `TIMEOUT`, `INVALID_ARGS`, `POLICY_DENIED` 등 |
-| 재시도 안전성의 위치 | **명령 분류**. "Read-only commands such as `snapshot`, `url`, and `get text` are retried automatically. A command that changes the page ... is not re-sent after the daemon receives it" | **응답마다** `disposition.retry` (`safe` / `unsafe` / `unknown`) |
+| 응답 봉투 | 문서에는 일반 봉투 규약이 없지만 코드(`Response`)로는 `{success, data?, error?: 문자열, code?, warning?}` 형태로 확인된다. 기본 출력은 텍스트다 | 항상 `{"version","ok","command","data"\|"error"}` 한 줄. 계약 버전(2.6)과 변경 이력이 공개된다 |
+| 오류 코드 설계 | **명령/입력 결과 중심**의 코드(코드는 일부 실패에만 붙고 대부분의 오류는 문자열 `error`만 가진다): `not_editable`, `read_only`, `disabled`, `malformed_value`, `not_checkable`, `option_not_found`, `ambiguous`(select), `not_multiple`, `outcome_unknown`, `page_wedged`, `tab_gone` 등 (`tab_locked`는 `code` 필드가 아니라 오류 문자열의 접두어 `tab_locked: tab ... is pinned by session ...`로 확인) | **원인 범주 중심**의 코드 17개: `PERM_DENIED`, `ELEMENT_NOT_FOUND`, `APP_NOT_FOUND`, `ACTION_FAILED`, `ACTION_NOT_SUPPORTED`, `STALE_REF`, `AMBIGUOUS_TARGET`, `WINDOW_NOT_FOUND`, `TIMEOUT`, `INVALID_ARGS`, `POLICY_DENIED` 등 |
+| 재시도 안전성의 위치 | **명령 분류**(코드의 `is_read_only` 허용 목록에 없는 명령은 모두 변경 명령으로 취급하는 fail-closed). "Read-only commands such as `snapshot`, `url`, and `get text` are retried automatically. A command that changes the page ... is not re-sent after the daemon receives it" | **응답마다** `disposition.retry` (`safe` / `unsafe` / `unknown`) |
 | 전달 여부 | 거의 모델링하지 않음. 응답이 유실된 경우에만 `outcome_unknown` | 5단계: `not_delivered`, `delivery_uncertain`, `delivered_unverified`, `delivered_verified`, `unknown` |
 | 복구 안내 | 산문: "Run `snapshot` again and use a fresh ref." 일부(`tab_gone`)만 `data.targetId`, `data.lastUrl`과 batch의 recovery 객체 | 구조화: `recovery.strategy` (`refresh_snapshot_then_retry_original` 등), `retry_after_ms`. `retry`가 `safe`일 때만 존재 |
 | 원인 세분화 | `code`와 `data` 필드 | `details.kind` (`saved_ref_absent`, `saved_ref_ambiguous`, `retained_object_stale` 등) |
-| 후보 제공 | `option_not_found`에 `data.options`(선택지 목록) | 윈도우 선택 모호성에 `details.candidates` 최대 10개. 요소 모호성에도 후보를 싣는지는 확인하지 못했다 |
+| 후보 제공 | `option_not_found`에 `data.options`(선택지 목록) | 로케이터 모호성, 윈도우, 앱 조회에서 `details.candidates` 최대 10개(`ref_id`, `role`, `name`, `document_order`)와 `candidate_count`(소스 확인). 저장된 ref 신원 모호성의 후보 동봉은 미확인 |
 | stale ref | "Ref @eN is from a document that is no longer loaded". 같은 role과 name을 가진 유일한 요소가 있으면 대체(캡처 때 유일했던 경우에 한함) | `STALE_REF`. ref 맵의 증거로 재식별, 실패 원인을 `details.kind`로 구분 |
 | 모호한 대상 | "When duplicates make the match ambiguous, the action fails without acting." 오류 문구는 문서에 없다 | `AMBIGUOUS_TARGET` + `details.kind` (`identity_not_unique` 등) |
-| 타임아웃 | 기본 25초. 상태를 바꾸는 명령에서 응답이 유실되면 `outcome_unknown`으로 실패하고 재전송하지 않는다 | `TIMEOUT` 오류에 `disposition`이 붙음(예: 효과가 닿았을 수 있으면 `unknown`). 읽기 전용 관찰 후 재시도하도록 `inspect_state_then_retry_original`, `retry_after_ms` 250 |
+| 타임아웃 | 기본 25초. 상태를 바꾸는 명령에서 응답이 유실되면 `outcome_unknown`으로 실패하고 재전송하지 않는다 | `TIMEOUT` 오류에 `disposition`이 붙음(예: 효과가 닿았을 수 있으면 `unknown`). 읽기 전용 관찰 후 재시도하도록 `inspect_state_then_retry_original`, `retry_after_ms` 250. 단 `recovery`는 `retry`가 `safe`일 때만 생성되므로(소스 확인) `disposition`이 `unknown`이면 붙지 않는다 |
 | 사후 검증 | 성공하되 `warning`을 붙임(readback 불일치), `dialogOpened: true`, `diff snapshot`, `snapshot --delta`, `wait` | 상태를 바꾸는 동작의 readback(봉투 2.4). **사후 조건이 모순되면 `ACTION_FAILED`로 실패**할 수 있음. 오류의 `details.post_action_observation`에 읽기 전용 관찰 결과(`expected_state_observed`, `process_exited` 등) |
-| 정책 거부 | 즉시 실패. 코드/문구는 문서에 없다. 승인 필요는 `confirmation_required` 응답 | `POLICY_DENIED` + `delivery: not_delivered` + `recovery: request_explicit_policy_then_retry_original`. "모드 우회 금지" 지시 |
+| 정책 거부 | 즉시 실패. 코드 없이 문자열 오류 `Action '<action>' denied by policy: <reason>`(소스 확인). 승인 필요는 `confirmation_required` 응답 | `POLICY_DENIED` + `delivery: not_delivered` + `recovery: request_explicit_policy_then_retry_original`. "모드 우회 금지" 지시 |
 | 오류 판독 규칙 | 명시된 규칙을 찾지 못했다 | 문서가 "branch on `code` and `disposition`, never on `message`"라고 명시 |
 
 ### 5.2 가장 큰 차이 세 가지
@@ -255,7 +256,7 @@ agent-desktop의 `launch --cdp`가 연결 고리다. 앱을 새로 띄우면서 
 | 공통 코드가 너무 추상적이어서 도구별 정보가 사라짐 | `domain_code`와 `details`를 보존한다. 공통 `code`는 에이전트의 분기용으로만 쓴다 |
 | 매핑이 틀려서 `unsafe`를 `safe`로 표시 | 기본값을 `unknown`으로 두고 `not_delivered`는 전달되지 않음이 확실할 때만 부여한다 |
 | 멱등성 키를 클라이언트가 지키지 않음 | 서버가 요청 id를 기록하고 중복 응답을 캐시해 같은 id에는 같은 응답을 준다 |
-| agent-browser의 실패 JSON 형태를 확인하지 못했음 | 구현 전에 실제 응답 샘플을 수집해 매핑표를 검증한다 |
+| agent-browser의 오류는 대부분 코드 없는 문자열이라 공통 `code`로 매핑할 때 문자열 파싱이 필요할 수 있음 | 어댑터 계층에서 안정적인 문자열 패턴(예: "no longer loaded", "denied by policy")을 공통 `code`로 변환하고, 구현 전에 실제 응답 샘플로 매핑표를 검증한다 |
 | 두 도구가 빠르게 변함(agent-browser 일일 단위 릴리스) | 매핑표에 기준 버전을 기록하고 변경 이력을 추적한다 |
 | 에이전트가 새 규약을 지키지 않음 | 평가에서 규약 위반(재시도 부적절, `message` 분기)을 지표로 측정한다 |
 | 사람 승인 단계가 UX를 해침 | 승인 필요 행동의 범위를 정책으로 좁히고 기본값은 읽기/비파괴 행동의 자동 허용으로 둔다 |
@@ -267,10 +268,36 @@ agent-desktop의 `launch --cdp`가 연결 고리다. 앱을 새로 띄우면서 
 권장 다음 액션:
 
 1. 기존 브라우저 도구 로그에서 변경 명령의 오류와 재시도를 샘플링해 **공통 코드 + `disposition`으로 오프라인 재분류**한다. (7.2, 8.4)
-2. agent-browser를 직접 설치해 실패 응답(`--json`)의 실제 형태, 정책 거부, 모호한 ref 오류를 수집하고 7.2 매핑표를 검증한다. 이번 조사에서 가장 큰 공백이다.
+2. agent-browser를 직접 설치해 실패 응답(`--json`)의 실제 출력, 정책 거부, 모호한 ref 오류를 수집하고 7.2 매핑표를 검증한다. 응답 구조체는 소스로 확인했지만 실제 출력 샘플은 아직 없다.
 3. 서버 → extension 구간의 응답 유실을 시뮬레이션해 `delivery_uncertain` 처리와 멱등성 키 설계(7.3)를 검증한다.
 4. 7.5의 설계 결정(사후 검증 불일치의 처리, 공통 코드 어휘, 사람 승인)을 정하고 8월 계약 문서에 병합한다.
 5. 데스크톱 도구(Electron 앱)가 생기는 시점에 7.1의 `tool` 필드와 도메인 코드를 그대로 확장한다. 그 전까지는 브라우저 도구만 이 계약으로 먼저 정리한다.
+
+## 검증 기록 (2026-11-25, 소스 코드 대조)
+
+두 저장소를 로컬에 클론해 소스를 읽었다. 실행은 하지 않았다. agent-desktop 쪽 대조표는 [아이디어 보고서의 검증 기록](agent-desktop-browser-agent-idea-report.md)에 있다.
+
+**agent-browser (`f0a9835`, v0.45.0 준비 커밋, 2026-11-24)**
+
+| 주장 | 결과 | 근거 |
+|---|---|---|
+| 응답이 `success`, `data`, `error`(문자열), `code`(선택), `warning`(선택) | 일치 | `cli/src/connection.rs`의 `Response` |
+| `code`는 일부 실패 전용 | 일치(소스 주석) | 같은 위치 |
+| 읽기 명령만 자동 재시도, 변경 명령은 전송 후 재전송 안 함 | 일치. 허용 목록(`snapshot`, `url` 등)에 없는 명령은 모두 변경 명령으로 취급 | `connection.rs`의 `is_read_only`, `send_with_retry` |
+| 응답 유실 시 `outcome_unknown` | 일치 | `connection.rs` |
+| 입력 단계 코드 `not_editable`, `read_only`, `disabled`, `malformed_value`, `not_checkable`, `option_not_found`, `ambiguous`, `not_multiple` | 소스에 존재 | `cli/src/native/*` |
+| `page_wedged`, `tab_gone`, `no_har_recording`, `baseline_mismatch`, `no_baseline`, `confirmation_required` | 소스에 존재 | 같음 |
+| `tab_locked` | **코드 필드가 아니라 오류 문자열 접두어** | `native/actions.rs` |
+| 기본 타임아웃 25,000ms | 일치(도움말 텍스트) | `output.rs`, `flags.rs` |
+| 정책 거부 형태 | 코드 없는 문자열 `Action '<action>' denied by policy: <reason>`. 정책 파일 로드 실패 시 `action policy failed to load: ...` | `native/policy.rs`, `native/actions.rs` |
+| 오래된 ref 오류 "is from a document that is no longer loaded" | 일치 | `native/element.rs` |
+| 데몬 구현 언어 | **Rust**(`cli/src/native/daemon.rs`). Node/pnpm은 대시보드 빌드에 필요(README) | `cli/src/native/`, README |
+
+**수정한 항목**: 실패 응답 형태를 "확인 불가"에서 "구조체로 확인"으로, 정책 거부 오류를 "문구 없음"에서 실제 문자열로, `tab_locked`를 코드가 아닌 문자열 접두어로 고쳤다. 그리고 앞서 구두로 언급했던 "agent-browser 데몬은 Node/TS 일부 포함"은 틀렸다. 데몬은 Rust 네이티브다.
+
+**문서 기준으로만 확인된 항목(코드 미확인)**: 확인 대기열의 60초 자동 거부(소스에서 해당 상수를 찾지 못했다), `diff`/`snapshot --delta` 출력 형식, MCP 종료 코드, 스타/이슈 수.
+
+**agent-desktop 쪽 보완 확인**: 요소 모호성에도 후보 10개가 붙는다(`cardinality.rs`), `recovery`는 `retry`가 `safe`일 때만 생성된다(`output.rs`), 기본 처분값은 `Unknown`이다.
 
 ## 참고 자료
 
